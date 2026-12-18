@@ -1,0 +1,5 @@
+# Browser pins for GitHub Pages. Desktop play stays on requirements.txt.
+# Pillow is loaded from the Pyodide distribution before these are installed.
+arcade==4.0.0.dev8
+pyglet==3.0.dev11
+pytiled-parser==2.2.9

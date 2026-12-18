@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pathwise</title>
+  <style>
+    body { font-family: Georgia, serif; margin: 1.5rem; color: #1c1c1c; background: #f6f3ee; }
+    h1 { font-size: 1.8rem; margin-bottom: 0.2rem; }
+    .disclaimer { max-width: 42rem; }
+    section { margin: 1.2rem 0; padding: 0.8rem 1rem; background: #fff; border: 1px solid #ddd; max-width: 52rem; }
+    label { display: block; margin: 0.4rem 0; }
+    [hidden] { display: none !important; }
+    button, a.button { font: inherit; margin-right: 0.6rem; }
+    #pathwise-canvas { display: block; background: #111; margin-top: 0.6rem; }
+    #share-code { width: 100%; max-width: 40rem; }
+    #mail-draft { width: 100%; max-width: 40rem; height: 8rem; }
+    .mods { columns: 2; max-width: 36rem; }
+  </style>
+</head>
+<body>
+  <h1>Pathwise</h1>
+  <p class="disclaimer">Pathwise describes in-game behavior and is not authorized for employment decisions.</p>
+  <p id="boot-status">Loading the game...</p>
+
+  <section>
+    <h2>Create a code</h2>
+    <label>Recruiter email <input id="recruiter-email" type="email" autocomplete="off"></label>
+    <label>Rounds
+      <select id="rounds">
+        <option>1</option>
+        <option>2</option>
+        <option>3</option>
+        <option>4</option>
+        <option>5</option>
+      </select>
+    </label>
+    <label>Preset
+      <select id="preset">
+        <option value="easy">easy</option>
+        <option value="normal" selected>normal</option>
+        <option value="hard">hard</option>
+      </select>
+    </label>
+    <div id="modifiers" class="mods"></div>
+    <button id="create-code" type="button">Copy code</button>
+    <p id="create-status"></p>
+    <input id="share-code" type="text" readonly>
+  </section>
+
+  <section>
+    <h2>Play</h2>
+    <label>Code <input id="seed-code" type="text" autocomplete="off"></label>
+    <label id="name-label" hidden>Your name <input id="candidate-name" type="text" autocomplete="name"></label>
+    <p id="recruiter-address" hidden></p>
+    <button id="play-button" type="button" disabled>Play random seed</button>
+    <canvas id="pathwise-canvas" width="800" height="600"></canvas>
+  </section>
+
+  <section id="results" hidden>
+    <h2>Session report</h2>
+    <p id="results-address" hidden></p>
+    <button id="download-report" type="button">Download pathwise-results.html</button>
+    <a id="mailto-link" class="button" hidden>Open mail draft</a>
+    <textarea id="mail-draft" hidden readonly></textarea>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.29.4/full/pyodide.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

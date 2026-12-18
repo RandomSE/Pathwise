@@ -210,6 +210,18 @@ def _draw_hud_sim_space(sim_height: int, hud_lines: list[str]) -> None:
 _screen_projection_key: tuple[int, int] | None = None
 
 
+def _restore_draw_window(window) -> None:
+    """Headless GL can clear the active window while the viewport changes."""
+    if getattr(window, "closed", False):
+        return
+    try:
+        if arcade.get_window() is window:
+            return
+    except RuntimeError:
+        pass
+    arcade.set_window(window)
+
+
 def _ensure_screen_projection(layout: DisplayLayout) -> None:
     global _screen_projection_key
     window = arcade.get_window()
@@ -224,9 +236,12 @@ def _ensure_screen_projection(layout: DisplayLayout) -> None:
         _screen_projection_key = key
     else:
         window.viewport = (0, 0, ww, wh)
+    _restore_draw_window(window)
 
 
-def _draw_hud_screen_space(layout: DisplayLayout, hud_lines: list[str]) -> None:
+def _draw_hud_screen_space(layout: DisplayLayout, hud_lines: list[str], window) -> None:
+    if window is not None:
+        _restore_draw_window(window)
     anchor_x, anchor_y = layout.hud_anchor_top_left(_HUD_MARGIN_X, _HUD_MARGIN_TOP)
     font_size = layout.map_font_size(_HUD_FONT_SIZE)
     line_step = layout.map_line_width(_HUD_LINE_STEP)
@@ -246,7 +261,9 @@ def _draw_hud_screen_space(layout: DisplayLayout, hud_lines: list[str]) -> None:
         hud_text.draw()
 
 
-def _draw_traffic_timers_screen_space(labels: list[TrafficTimerLabel]) -> None:
+def _draw_traffic_timers_screen_space(labels: list[TrafficTimerLabel], window) -> None:
+    if window is not None:
+        _restore_draw_window(window)
     for idx, label in enumerate(labels):
         timer_text = _pooled_text(
             _traffic_timer_texts,
@@ -283,6 +300,11 @@ def draw_round_scene(
     display_layout: DisplayLayout | None = None,
     draw_weather: bool = False,
 ) -> None:
+    try:
+        draw_window = arcade.get_window()
+    except RuntimeError:
+        draw_window = None
+
     layout = display_layout or DisplayLayout.fit_window(window_width, window_height)
     sim_height = layout.sim_height
     sim_width = layout.sim_width
@@ -357,5 +379,5 @@ def draw_round_scene(
 
     if layout.uses_gpu_viewport:
         _ensure_screen_projection(layout)
-        _draw_hud_screen_space(layout, hud_lines)
-        _draw_traffic_timers_screen_space(timer_labels)
+        _draw_hud_screen_space(layout, hud_lines, draw_window)
+        _draw_traffic_timers_screen_space(timer_labels, draw_window)

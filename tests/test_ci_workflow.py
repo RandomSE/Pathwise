@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+PAGES = ROOT / ".github" / "workflows" / "pages.yml"
 
 
 class TestCiWorkflow(unittest.TestCase):
@@ -60,3 +61,22 @@ class TestCiWorkflow(unittest.TestCase):
             "test_weather_draw_smoke.py::TestWeatherDrawSmoke::test_draw_weather_overlay_does_not_raise",
         }
         self.assertTrue(required.issubset(WINDOWS_CI_SKIP_GL2))
+
+
+class TestPagesWorkflow(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(PAGES.is_file(), "Pages workflow file is missing")
+        self.text = PAGES.read_text(encoding="utf-8")
+
+    def test_deploys_from_github_actions(self):
+        self.assertIn("push:", self.text)
+        self.assertIn("branches: [main]", self.text)
+        self.assertIn("workflow_dispatch:", self.text)
+        self.assertIn("pages: write", self.text)
+        self.assertIn("id-token: write", self.text)
+        self.assertIn("name: github-pages", self.text)
+        self.assertIn("actions/configure-pages@v5", self.text)
+        self.assertIn("actions/upload-pages-artifact@v3", self.text)
+        self.assertIn("actions/deploy-pages@v4", self.text)
+        self.assertIn("path: site", self.text)
+        self.assertIn("cancel-in-progress: false", self.text)

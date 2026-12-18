@@ -6,6 +6,7 @@ import os
 import random
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import quote
 
 from pathwise.modifiers.registry import (
     is_valid_modifier_mask,
@@ -176,3 +177,129 @@ def resolve_candidate_play_seed(
         return menu_seed, SEED_SOURCE_MENU, False
     roll = rng.randint if rng is not None else random.randint
     return roll(0, 2**31 - 1), SEED_SOURCE_RANDOM, True
+
+
+PUBLIC_SHARE_PREFIX = "pw1"
+MAX_SHARE_EMAIL_LENGTH = 254
+MAX_MAIL_NAME_LENGTH = 80
+MAILTO_URL_LIMIT = 1800
+RESULTS_FILENAME = "pathwise-results.html"
+_DIGIT_CODE_LENGTHS = (
+    ENCODED_SEED_LEN_V9_WIDE,
+    ENCODED_SEED_LEN_V9,
+    ENCODED_SEED_LEN,
+)
+
+
+@dataclass(frozen=True)
+class PublicShare:
+    digit_code: str
+    email: str | None
+    payload: RecruiterSeedPayload
+
+
+@dataclass(frozen=True)
+class ResultsMailto:
+    address: str
+    url: str | None
+    draft: str
+    overflow: bool
+    subject: str
+    body: str
+
+
+def share_email_valid(email: str) -> bool:
+    """One @, no whitespace, a dot in the domain, and at most 254 characters."""
+    if not isinstance(email, str):
+        return False
+    if email == "" or len(email) > MAX_SHARE_EMAIL_LENGTH:
+        return False
+    if any(ch.isspace() for ch in email):
+        return False
+    if email.count("@") != 1:
+        return False
+    local, domain = email.split("@")
+    if local == "" or domain == "":
+        return False
+    return "." in domain
+
+
+def encode_public_share(
+    map_seed: int,
+    preset: str,
+    num_rounds: int,
+    email: str,
+    *,
+    modifiers: frozenset[str] | tuple[str, ...] | list[str] = (),
+    version: int = RECRUITER_SEED_VERSION,
+) -> str:
+    """Wrap one encode_recruiter_seed digit code as pw1.<digit-code>.<email>."""
+    if not share_email_valid(email):
+        raise ValueError("invalid share email")
+    digit = encode_recruiter_seed(
+        map_seed,
+        preset,
+        num_rounds,
+        modifiers=modifiers,
+        version=version,
+    )
+    return f"{PUBLIC_SHARE_PREFIX}.{digit}.{email}"
+
+
+def parse_public_share(text: str) -> PublicShare | None:
+    """Parse a pw1 wrapper or a digit-only v8/v9 code. Digit-only has no email."""
+    raw = str(text).strip()
+    if raw == "":
+        return None
+    if raw.isdigit():
+        payload = decode_recruiter_seed(raw)
+        if payload is None:
+            return None
+        return PublicShare(digit_code=raw, email=None, payload=payload)
+    prefix = PUBLIC_SHARE_PREFIX + "."
+    if not raw.startswith(prefix):
+        return None
+    rest = raw[len(prefix) :]
+    for length in _DIGIT_CODE_LENGTHS:
+        if len(rest) <= length or rest[length] != ".":
+            continue
+        digit = rest[:length]
+        email = rest[length + 1 :]
+        payload = decode_recruiter_seed(digit)
+        if payload is None:
+            continue
+        if not share_email_valid(email):
+            return None
+        return PublicShare(digit_code=digit, email=email, payload=payload)
+    return None
+
+
+def _mail_display_name(name: str) -> str:
+    cleaned = str(name).replace("\r", "").replace("\n", "")
+    cleaned = cleaned[:MAX_MAIL_NAME_LENGTH]
+    if cleaned == "":
+        return "a candidate"
+    return cleaned
+
+
+def build_results_mailto(email: str, *, name: str, code: str) -> ResultsMailto:
+    """Build a mailto draft. The URL is not opened and no mail is sent."""
+    display = _mail_display_name(name)
+    subject = f"Pathwise results from {display}"
+    body = (
+        f"Candidate: {display}\n"
+        f"Code: {code}\n"
+        f"Attach the file you downloaded: {RESULTS_FILENAME}\n"
+        "This is an in-game session report. It is not an employment assessment."
+    )
+    draft = f"To: {email}\nSubject: {subject}\n\n{body}"
+    url = "mailto:" + str(email) + "?subject=" + quote(subject) + "&body=" + quote(body)
+    overflow = len(url) > MAILTO_URL_LIMIT
+    return ResultsMailto(
+        address=str(email),
+        url=None if overflow else url,
+        draft=draft,
+        overflow=overflow,
+        subject=subject,
+        body=body,
+    )

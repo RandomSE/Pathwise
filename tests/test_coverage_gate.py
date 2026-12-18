@@ -49,7 +49,7 @@ from pathwise.pathwise_render import (
 )
 from pathwise.pathwise_window import GamePlayView, PathwiseWindow
 from pathwise.pedestrian import Pedestrian
-from pathwise.pre_game import ModifiersDetailView, SessionConfig
+from pathwise.pre_game import CandidateHomeView, ModifiersDetailView, SessionConfig
 from pathwise.round_frame import _cheap_offscreen_motion, update_round_frame
 from pathwise.sprites import draw_slip_trip_message, draw_time_bonus_popup
 from pathwise.viewport import DisplayLayout
@@ -446,14 +446,11 @@ class TestPathwiseWindowSessionHooks(unittest.TestCase):
         window._smoke_mode = False
         window._config = None
         window._pending_config = None
-        window._modifiers_from_recruiter = False
         window._disclaimer_accepted = False
-        window._disclaimer_return_to = "candidate"
         window._base_profile = None
         window._round_index = 1
         window._outcomes = []
         window._seed_text = ""
-        window._recruiter_generated_text = ""
         window._recruiter_record = None
         window._recruiter_session_token = None
         window._recruiter_execute = None
@@ -475,11 +472,8 @@ class TestPathwiseWindowSessionHooks(unittest.TestCase):
         config = SessionConfig(preset="normal", modifiers=frozenset({"rainy_roads"}))
         window._show_modifiers_detail(config)
         self.assertIs(window._pending_config, config)
-        window._modifiers_from_recruiter = True
         window._on_modifiers_back()
-        self.assertFalse(window._modifiers_from_recruiter)
         window.show_view.assert_called()
-        window._disclaimer_return_to = "recruiter"
         window._on_disclaimer_back()
         window._pending_config = None
         window._on_disclaimer_agreed()
@@ -488,7 +482,7 @@ class TestPathwiseWindowSessionHooks(unittest.TestCase):
         self.assertIs(window._pending_config, config)
         window._disclaimer_accepted = True
         with patch.object(window, "_commit_session_start") as commit:
-            window._request_session_start(config, return_to="recruiter")
+            window._request_session_start(config, return_to="candidate")
             commit.assert_called_once_with(config)
         with patch("arcade.close_window") as close:
             window._on_pre_game_done(None)
@@ -727,14 +721,11 @@ class TestPathwiseWindowRemainingHooks(unittest.TestCase):
         window._smoke_mode = False
         window._config = None
         window._pending_config = None
-        window._modifiers_from_recruiter = False
         window._disclaimer_accepted = False
-        window._disclaimer_return_to = "candidate"
         window._base_profile = None
         window._round_index = 1
         window._outcomes = []
         window._seed_text = ""
-        window._recruiter_generated_text = ""
         window._recruiter_record = None
         window._recruiter_session_token = None
         window._recruiter_execute = None
@@ -756,29 +747,16 @@ class TestPathwiseWindowRemainingHooks(unittest.TestCase):
                 window.run()
         home.assert_called_once()
 
-    def test_candidate_modifier_back_and_recruiter_start(self):
+    def test_candidate_modifier_back_returns_home(self):
         window = self._window()
         config = SessionConfig(preset="easy")
-        window._modifiers_from_recruiter = False
         window._on_modifiers_back()
-        window._show_modifiers_detail_from_recruiter(config)
-        self.assertTrue(window._modifiers_from_recruiter)
-        from pathwise.pre_game import RecruiterConfigView
-
-        real_view = RecruiterConfigView.__new__(RecruiterConfigView)
-        real_view.generated_seed_text = "911001000042"
-        window._current_view = real_view
-        window._show_modifiers_detail_from_recruiter(config)
-        self.assertEqual(window._recruiter_generated_text, "911001000042")
-        with patch.object(window, "_request_session_start") as req:
-            window._on_recruiter_start(config)
-            req.assert_called_once()
-        window._disclaimer_return_to = "candidate"
+        shown = window.show_view.call_args.args[0]
+        self.assertIsInstance(shown, CandidateHomeView)
         window._on_disclaimer_back()
         with patch.object(window, "_request_session_start") as req:
-            window._modifiers_from_recruiter = True
             window._on_pre_game_done(config)
-            req.assert_called_with(config, return_to="recruiter")
+            req.assert_called_with(config, return_to="candidate")
 
     @patch("main.save_session_log", return_value="logs_dashboard.html")
     @patch("main.session_num_rounds", 3)

@@ -94,17 +94,16 @@ class TestPathwiseWindowFlow(unittest.TestCase):
         window._smoke_mode = False
         window._config = None
         window._pending_config = None
-        window._modifiers_from_recruiter = False
         window._disclaimer_accepted = False
-        window._disclaimer_return_to = "candidate"
         window._base_profile = None
         window._round_index = 1
         window._outcomes = []
         window._seed_text = ""
-        window._recruiter_generated_text = ""
         window._recruiter_record = None
         window._recruiter_session_token = None
         window._recruiter_execute = None
+        window._notify_recruiter = None
+        window._notify_send = None
         window.show_view = MagicMock()
         window.closed = False
         window.set_update_rate = MagicMock()
@@ -201,16 +200,6 @@ class TestPathwiseWindowFlow(unittest.TestCase):
         shown = window.show_view.call_args.args[0]
         self.assertIsInstance(shown, pre_game.DisclaimerView)
 
-    def test_recruiter_start_without_disclaimer_blocks_start(self):
-        window = self._window()
-        config = SessionConfig(preset="hard", num_rounds=1, seed=9, audience="recruiter")
-        with patch.object(window, "_commit_session_start") as commit:
-            window._on_recruiter_start(config)
-            commit.assert_not_called()
-        shown = window.show_view.call_args.args[0]
-        self.assertIsInstance(shown, pre_game.DisclaimerView)
-        self.assertEqual(window._disclaimer_return_to, "recruiter")
-
     @patch("main.car_diagnostics")
     @patch("main.perf_profiler")
     @patch("main.ENABLE_PERF_PROFILE", False)
@@ -286,64 +275,35 @@ class TestPathwiseWindowFlow(unittest.TestCase):
             PathwiseWindow.run(w)
             super_run.assert_called_once()
 
-    def test_candidate_to_recruiter_and_back(self):
-        from pathwise.recruiter_accounts import RecruiterRecord
-        from pathwise.recruiter_auth_views import RecruiterLoginView
-
+    def test_candidate_home_has_no_login_door(self):
         window = self._window()
         window._show_candidate_home()
         candidate = window.show_view.call_args.args[0]
         self.assertIsInstance(candidate, pre_game.CandidateHomeView)
-        candidate._on_configure("seed-from-candidate")
-        login = window.show_view.call_args.args[0]
-        self.assertIsInstance(login, RecruiterLoginView)
-        self.assertEqual(window._seed_text, "seed-from-candidate")
-        self.assertFalse(window.recruiter_session_active())
-        record = RecruiterRecord(
-            id="d" * 32,
-            email="ok@example.com",
-            billing_date=None,
-            active=1,
-            trial_active=0,
-            billing_exempt=1,
-            tier="basic",
-            company=None,
-            created_at="2026-01-01T00:00:00Z",
-            updated_at="2026-01-01T00:00:00Z",
-        )
-        window._on_recruiter_authenticated(record, "token-1")
-        recruiter = window.show_view.call_args.args[0]
-        self.assertIsInstance(recruiter, pre_game.RecruiterConfigView)
-        self.assertTrue(window.recruiter_session_active())
-        self.assertTrue(window.recruiter_can_generate_codes())
-        recruiter._on_back("generated-99")
-        self.assertEqual(window._seed_text, "generated-99")
-        returned = window.show_view.call_args.args[0]
-        self.assertIsInstance(returned, pre_game.CandidateHomeView)
-        self.assertEqual(returned.seed_text, "generated-99")
-        candidate2 = returned
-        candidate2._on_configure("again")
-        skipped = window.show_view.call_args.args[0]
-        self.assertIsInstance(skipped, pre_game.RecruiterConfigView)
+        self.assertIsNone(candidate._on_configure)
 
-    @patch("main.car_diagnostics")
-    @patch("main.perf_profiler")
-    @patch("main.ENABLE_PERF_PROFILE", False)
-    @patch("main.start_round")
-    @patch("main.session_num_rounds", 1)
-    @patch("main.session_base_seed", 1)
-    @patch("main.session_seed_source", "menu")
-    @patch("main.session_use_adaptive_map", False)
-    @patch("main.round_results", [])
-    @patch("pathwise.pathwise_window.resolve_candidate_play_seed", return_value=(50, "menu", False))
-    def test_recruiter_start_starts_session(self, _resolve, start_round, _profiler, _diag):
+    def test_recruiter_finish_session_offers_open_dashboard(self):
+        import main as game
+
         window = self._window()
-        window._disclaimer_accepted = True
-        config = SessionConfig(preset="hard", num_rounds=3, seed=50)
-        window._on_recruiter_start(config)
-        start_round.assert_called_once()
-        self.assertEqual(window._config.preset, "hard")
-        self.assertEqual(window._config.num_rounds, 3)
+        window._outcomes = ["success"]
+        window._config = SessionConfig(preset="normal", audience="recruiter")
+        game.round_results = [{"outcome": "success"}]
+        game.session_num_rounds = 1
+        game.session_base_seed = 7
+        game.session_audience = "recruiter"
+        shown = {}
+
+        def capture(view):
+            shown["view"] = view
+
+        window.show_view = capture
+        with patch.object(game, "save_session_log", return_value="logs_dashboard.html"):
+            window._finish_session()
+        view = shown["view"]
+        self.assertIn("Dashboard:", view.accent)
+        self.assertEqual(view.action_label, "Open dashboard")
+        self.assertTrue(view.dashboard_path)
 
 
 if __name__ == "__main__":

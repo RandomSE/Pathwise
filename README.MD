@@ -1,4 +1,7 @@
 How to run Pathwise
+
+The developer path is a Python virtual environment and `python main.py`. The public site is https://randomse.github.io/Pathwise/ . Pathwise does not send email.
+
 Pathwise is built with Python and Arcade. To get started, set up a clean environment and install dependencies.
 
 1. Create a Virtual Environment 
@@ -22,13 +25,13 @@ Use Python 3.9+ (3.12 is the primary tested target).
 4. Run Pathwise
 In the same OS-specific terminal opened in step 2, run `python main.py` (or `python pathwise_window.py`).
 
-**Candidate (default):** the app opens on the play screen. Paste or type an optional recruiter seed, then **Play set seed** or **Play random seed** (empty field). **Ctrl+V** pastes into the seed field. **Configure seed** opens recruiter options.
+**Candidate (default):** the app opens on the play screen. No secrets file is required. Paste or type an optional seed, then **Play set seed** or **Play random seed** (empty field). **Ctrl+V** pastes into the seed field.
 
-**Recruiter:** set rounds (1-5) and difficulty, then **Generate seed** to create a 10-digit code that encodes the map seed, rounds, and preset. **Start session** runs the full configuration locally; **Back to play area** copies the generated seed to the candidate screen for candidates to use.
+**Share code:** on the public site a recruiter builds a code for rounds, difficulty, and modifiers, plus their email. A candidate pastes that code, enters a name, and plays. An empty seed is one random round and does not ask for a name. When the session ends, the browser downloads `pathwise-results.html`. If the code included an email, a second button opens a mail draft in the candidate's own mail program. The site does not send mail, and `python main.py` does not send mail. A local run still writes `logs_dashboard.html`.
 
 Cross roads without hitting cars; reach the goal before time runs out. With **more than one round**, each round uses a derived map from the same session seed and gets harder (faster traffic, denser spawns, tighter lights).
 
-**Recruiter fairness (env pin):** `set PATHWISE_SEED=12345` (Windows) still pins map generation for scripted runs and is recorded in `logs.json` (`session_seed`, `seed_source`, `pathwise_seed_env`). Candidate quick play with an empty seed does **not** use `PATHWISE_SEED`; it rolls random instead. **Adaptive maps:** when neither a typed/generated seed nor `PATHWISE_SEED` fixes a seed, map layout tunes from the prior session in `logs.json`.
+**Scripted seed pin:** `set PATHWISE_SEED=12345` (Windows) still pins map generation for scripted runs and is recorded in `logs.json` (`session_seed`, `seed_source`, `pathwise_seed_env`). Candidate quick play with an empty seed does **not** use `PATHWISE_SEED`; it rolls random instead. **Adaptive maps:** when neither a typed seed nor `PATHWISE_SEED` fixes a seed, map layout tunes from the prior session in `logs.json`.
 
 5. View Recruiter Analytics
 After each run, Pathwise writes `logs.json` (decision sequence, hesitation events, heatmap samples) and auto-generates `logs_dashboard.html`.

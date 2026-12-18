@@ -3,6 +3,7 @@
 import os
 import time
 import unittest
+from unittest.mock import MagicMock, patch
 
 import arcade
 import pytest
@@ -18,6 +19,33 @@ HEADLESS_SAMPLE_DRAWS = 20
 
 
 class TestDrawPerfRegression(unittest.TestCase):
+    def test_screen_projection_restores_window_if_gl_clears_it(self):
+        import pathwise.game_draw as game_draw
+
+        window = MagicMock()
+        window.closed = False
+        layout = DisplayLayout.fit_window(1920, 1080)
+        previous = game_draw._screen_projection_key
+        calls = {"get": 0}
+
+        def get_window():
+            calls["get"] += 1
+            if calls["get"] == 1:
+                return window
+            raise RuntimeError("No window is active")
+
+        try:
+            with patch("pathwise.game_draw.arcade.get_window", side_effect=get_window):
+                with patch("pathwise.game_draw.arcade.set_window") as set_window:
+                    with patch(
+                        "pathwise.projection_cache.screen_projection",
+                        return_value="proj",
+                    ):
+                        game_draw._ensure_screen_projection(layout)
+            set_window.assert_called_once_with(window)
+        finally:
+            game_draw._screen_projection_key = previous
+
     def test_1080p_fbo_matches_dest_pixels(self):
         layout = DisplayLayout.fit_window(1920, 1080)
         from pathwise.gameplay_framebuffer import fixed_fbo_pixel_size
