@@ -1,8 +1,6 @@
 How to run Pathwise
 
-Recruiter Windows zip: unzip `Pathwise-recruiter.zip` and double-click `Pathwise.exe`. No Python, no pip, no pathwise.env to fill in. See `docs/RECRUITER.md`. Operators pack that zip with `python -m pathwise.pack --env pathwise.env` (gitignored local keys); never commit the env or generated blob. GitHub Actions zip is a CI smoke build with fake keys, not the recruiter handoff. See `docs/OPERATOR_PACK.md`.
-
-Python venv remains the developer path.
+The developer path is a Python virtual environment and `python main.py`. The public site is https://randomse.github.io/Pathwise/ . Pathwise does not send email.
 
 Pathwise is built with Python and Arcade. To get started, set up a clean environment and install dependencies.
 
@@ -27,13 +25,13 @@ Use Python 3.9+ (3.12 is the primary tested target).
 4. Run Pathwise
 In the same OS-specific terminal opened in step 2, run `python main.py` (or `python pathwise_window.py`).
 
-**Candidate (default):** the app opens on the play screen. No secrets file is required. Paste or type an optional recruiter seed, then **Play set seed** or **Play random seed** (empty field). **Ctrl+V** pastes into the seed field. **Recruiter login** is a separate door.
+**Candidate (default):** the app opens on the play screen. No secrets file is required. Paste or type an optional seed, then **Play set seed** or **Play random seed** (empty field). **Ctrl+V** pastes into the seed field.
 
-**Recruiter:** log in or create an account (secrets are already in a packed Windows zip). Set rounds (1-5) and difficulty, then **Generate seed**. Send that code to the candidate; they paste it on the play screen. A dashboard zip is emailed when SMTP was packed. **Start session** runs the full configuration locally; after a local recruiter session the app shows the path to `logs_dashboard.html` and can open it. Operators: `python -m pathwise.pack --env pathwise.env`.
+**Share code:** on the public site a recruiter builds a code for rounds, difficulty, and modifiers, plus their email. A candidate pastes that code, enters a name, and plays. An empty seed is one random round and does not ask for a name. When the session ends, the browser downloads `pathwise-results.html`. If the code included an email, a second button opens a mail draft in the candidate's own mail program. The site does not send mail, and `python main.py` does not send mail. A local run still writes `logs_dashboard.html`.
 
 Cross roads without hitting cars; reach the goal before time runs out. With **more than one round**, each round uses a derived map from the same session seed and gets harder (faster traffic, denser spawns, tighter lights).
 
-**Recruiter fairness (env pin):** `set PATHWISE_SEED=12345` (Windows) still pins map generation for scripted runs and is recorded in `logs.json` (`session_seed`, `seed_source`, `pathwise_seed_env`). Candidate quick play with an empty seed does **not** use `PATHWISE_SEED`; it rolls random instead. **Adaptive maps:** when neither a typed/generated seed nor `PATHWISE_SEED` fixes a seed, map layout tunes from the prior session in `logs.json`.
+**Scripted seed pin:** `set PATHWISE_SEED=12345` (Windows) still pins map generation for scripted runs and is recorded in `logs.json` (`session_seed`, `seed_source`, `pathwise_seed_env`). Candidate quick play with an empty seed does **not** use `PATHWISE_SEED`; it rolls random instead. **Adaptive maps:** when neither a typed seed nor `PATHWISE_SEED` fixes a seed, map layout tunes from the prior session in `logs.json`.
 
 5. View Recruiter Analytics
 After each run, Pathwise writes `logs.json` (decision sequence, hesitation events, heatmap samples) and auto-generates `logs_dashboard.html`.

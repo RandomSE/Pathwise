@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import random
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -12,19 +10,12 @@ import arcade
 from .arcade_loop import pump_frame
 from .geom import Rect
 from map_generation.difficulty import DifficultyProfile
-from .menu_layout import CandidateLayout, RecruiterLayout, layout_candidate, layout_recruiter
-from pathwise.modifiers.registry import (
-    MODIFIER_CATALOG,
-    available_modifier_ids,
-    modifier_is_blocked,
-)
+from .menu_layout import CandidateLayout, layout_candidate
+from pathwise.modifiers.registry import MODIFIER_CATALOG
 from .session_seed import (
-    MAP_SEED_MOD,
-    MAP_SEED_MOD_V9,
     SeedInputState,
     classify_seed_input,
     decode_recruiter_seed,
-    encode_recruiter_seed,
     parse_seed_value,
 )
 
@@ -36,10 +27,7 @@ MENU_MUTED = (95, 110, 130)
 MENU_BORDER = (210, 220, 235)
 MENU_ERROR = (220, 53, 69)
 
-MIN_ROUNDS = 1
-MAX_ROUNDS = 5
 DEFAULT_ROUNDS = 1
-MAX_SEED_DIGITS = 12
 
 ROUND_CONTROLS_HINT = (
     "Move: Arrow keys or WASD\n"
@@ -58,34 +46,14 @@ ROUND_OUTCOME_LABELS = {
 def round_outcome_label(outcome: str) -> str:
     return ROUND_OUTCOME_LABELS.get(outcome, outcome.replace("_", " ").title())
 
-DIFFICULTY_PRESETS = [
-    ("easy", "Easy", "Relaxed traffic · forgiving timing"),
-    ("normal", "Normal", "Balanced challenge"),
-    ("hard", "Hard", "Dense traffic · tight lights"),
-]
-
 INVALID_SEED_MESSAGE = "That is an invalid seed"
 NAME_REQUIRED_MESSAGE = "Enter your name to play a set seed."
 NAME_PLACEHOLDER = "your name"
 MAX_NAME_LENGTH = 80
-GENERATE_SEED_REGISTER_ATTEMPTS = 8
-STALE_SEED_MESSAGE = "Settings changed; regenerate seed"
-COPY_FEEDBACK_SECONDS = 1.5
-COPY_FEEDBACK_MESSAGE = "Copied!"
 CANDIDATE_HOME_SUBTITLE = (
     "No setup needed. Paste a seed if you have one, or play a random map."
 )
-CANDIDATE_HOME_FOOTER = "Candidates play here. Recruiters sign in separately."
-RECRUITER_DOOR_LABEL = "Recruiter login"
-RECRUITER_SEED_SHARE_HINT = (
-    "Send this code to the candidate. They paste it on the play screen. "
-    "A dashboard zip is emailed when SMTP is configured."
-)
-SMTP_OFF_HINT = (
-    "Email is off until PATHWISE_SMTP_HOST, PATHWISE_SMTP_PASSWORD, and "
-    "PATHWISE_SMTP_FROM are included in this build."
-)
-
+CANDIDATE_HOME_FOOTER = "Candidates play here."
 DISCLAIMER_TITLE = "Safety disclaimer"
 DISCLAIMER_AGREE_LABEL = "I understand and agree"
 DISCLAIMER_BODY = (
@@ -505,41 +473,6 @@ class _MenuView(arcade.View):
             pasted = ""
         self._apply_seed_paste(pasted)
 
-    def _copy_text_to_clipboard(self, text: str) -> None:
-        try:
-            self.window.set_clipboard_text(text)
-        except Exception:
-            pass
-
-    def _draw_preset_option(
-        self,
-        rect: Rect,
-        label: str,
-        desc: str,
-        *,
-        selected: bool,
-    ) -> None:
-        self._draw_button(rect, "", 20, selected=selected)
-        center_y = _screen_y(self.window, rect)
-        arcade.Text(
-            label,
-            rect.centerx,
-            center_y + 8,
-            MENU_ACCENT if selected else MENU_TEXT,
-            20,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        arcade.Text(
-            desc,
-            rect.centerx,
-            center_y - 10,
-            MENU_MUTED,
-            12,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-
 
 class CandidateHomeView(_MenuView):
     def __init__(
@@ -567,29 +500,7 @@ class CandidateHomeView(_MenuView):
     def seed_state(self) -> SeedInputState:
         return classify_seed_input(self.seed_text)
 
-    def _recruiter_logged_in(self) -> bool:
-        from pathwise.recruiter_accounts import RecruiterRecord
-
-        record = getattr(self.window, "_recruiter_record", None)
-        if not isinstance(record, RecruiterRecord):
-            return False
-        method = getattr(self.window, "recruiter_session_active", None)
-        if callable(method):
-            try:
-                return bool(method())
-            except Exception:
-                return False
-        token = getattr(self.window, "_recruiter_session_token", None)
-        return isinstance(token, str) and bool(token)
-
     def _candidate_label(self) -> str | None:
-        from pathwise.recruiter_accounts import RecruiterRecord
-
-        if self._recruiter_logged_in():
-            record = getattr(self.window, "_recruiter_record", None)
-            if isinstance(record, RecruiterRecord):
-                return record.email
-            return None
         stripped = str(self.name_text).strip()
         return stripped or None
 
@@ -617,11 +528,9 @@ class CandidateHomeView(_MenuView):
         self.configure_rect = layout.configure_rect
 
     def _try_play(self) -> None:
-        logged_in = self._recruiter_logged_in()
         if candidate_play_disabled(
             self.seed_state,
             name_text=self.name_text,
-            recruiter_logged_in=logged_in,
         ):
             return
         self.finish(
@@ -706,7 +615,6 @@ class CandidateHomeView(_MenuView):
         self.seed_editing = self._seed_field_hit(x, y, self.seed_field_rect)
         self.name_editing = (
             candidate_name_field_visible(self.seed_text)
-            and not self._recruiter_logged_in()
             and self._seed_field_hit(x, y, self.name_field_rect)
         )
         if self.paste_rect.collidepoint(_mouse_screen_pos(self.window, x, y)):
@@ -717,11 +625,6 @@ class CandidateHomeView(_MenuView):
             self.seed_editing = False
             self.name_editing = False
             self._try_play()
-        if self.configure_rect.collidepoint(_mouse_screen_pos(self.window, x, y)):
-            self.seed_editing = False
-            self.name_editing = False
-            if self._on_configure is not None:
-                self._on_configure(self.seed_text)
         return True
 
     def on_draw(self) -> None:
@@ -732,7 +635,6 @@ class CandidateHomeView(_MenuView):
             show_name=candidate_name_field_visible(self.seed_text),
         )
         cx = self.window.width // 2
-        logged_in = self._recruiter_logged_in()
         arcade.Text(
             "Pathwise",
             cx,
@@ -761,11 +663,7 @@ class CandidateHomeView(_MenuView):
                 anchor_x="center",
                 anchor_y="center",
             ).draw()
-        elif (
-            self.seed_state == "valid"
-            and not logged_in
-            and not str(self.name_text).strip()
-        ):
+        elif self.seed_state == "valid" and not str(self.name_text).strip():
             arcade.Text(
                 NAME_REQUIRED_MESSAGE,
                 cx,
@@ -788,7 +686,7 @@ class CandidateHomeView(_MenuView):
         self._draw_button(self.paste_rect, "Paste", 18)
         if candidate_name_field_visible(self.seed_text):
             arcade.Text(
-                "Your name" if not logged_in else "Playing as",
+                "Your name",
                 cx,
                 _arcade_y(self.window, layout.name_label_top),
                 MENU_MUTED,
@@ -796,17 +694,15 @@ class CandidateHomeView(_MenuView):
                 anchor_x="center",
                 anchor_y="center",
             ).draw()
-            name_display = self._candidate_label() or self.name_text
             self._draw_seed_field(
                 self.name_field_rect,
-                name_display or "",
-                editing=self.name_editing and not logged_in,
+                self.name_text,
+                editing=self.name_editing,
                 placeholder=NAME_PLACEHOLDER,
             )
         play_disabled = candidate_play_disabled(
             self.seed_state,
             name_text=self.name_text,
-            recruiter_logged_in=logged_in,
         )
         self._draw_button(
             self.play_rect,
@@ -815,7 +711,6 @@ class CandidateHomeView(_MenuView):
             primary=not play_disabled,
             disabled=play_disabled,
         )
-        self._draw_button(self.configure_rect, RECRUITER_DOOR_LABEL, 20)
         arcade.Text(
             CANDIDATE_HOME_FOOTER,
             cx,
@@ -825,474 +720,6 @@ class CandidateHomeView(_MenuView):
             anchor_x="center",
             anchor_y="center",
         ).draw()
-
-
-class RecruiterConfigView(_MenuView):
-    def __init__(
-        self,
-        *,
-        generated_seed_text: str = "",
-        on_back: Callable[[str], None] | None = None,
-        on_start: Callable[[SessionConfig], None] | None = None,
-        on_needs_setup: Callable[[], None] | None = None,
-        rng: random.Random | None = None,
-    ) -> None:
-        super().__init__()
-        self.selected_preset = "normal"
-        self.num_rounds = DEFAULT_ROUNDS
-        self.selected_modifiers: set[str] = set()
-        self.generated_seed_text = generated_seed_text
-        self._generated_settings_fingerprint = ""
-        decoded = decode_recruiter_seed(generated_seed_text)
-        if decoded is not None:
-            self.selected_preset = decoded.preset
-            self.num_rounds = decoded.num_rounds
-            self.selected_modifiers = set(decoded.modifiers)
-            self._generated_settings_fingerprint = recruiter_settings_fingerprint(
-                decoded.preset,
-                decoded.num_rounds,
-                decoded.modifiers,
-            )
-        self._copy_feedback_until = 0.0
-        self._generate_error = ""
-        self._rng = rng or random.Random()
-        self._on_back = on_back
-        self._on_start = on_start
-        self._on_needs_setup = on_needs_setup
-        self._layout_state: RecruiterLayout | None = None
-        self.minus_rect = Rect(0, 0, 0, 0)
-        self.plus_rect = Rect(0, 0, 0, 0)
-        self.seed_display_rect = Rect(0, 0, 0, 0)
-        self.copy_rect = Rect(0, 0, 0, 0)
-        self.generate_rect = Rect(0, 0, 0, 0)
-        self.start_rect = Rect(0, 0, 0, 0)
-        self.back_rect = Rect(0, 0, 0, 0)
-        self.preset_rects: dict[str, Rect] = {}
-        self.modifier_toggle_rects: dict[str, Rect] = {}
-        self.modifier_action_rects: dict[str, Rect] = {}
-        self.modifier_explain_rect = Rect(0, 0, 0, 0)
-        self._explained_modifier_id: str | None = None
-
-    @property
-    def active_modifiers(self) -> frozenset[str]:
-        return frozenset(self.selected_modifiers)
-
-    @property
-    def seed_stale(self) -> bool:
-        return recruiter_seed_stale(
-            self.generated_seed_text,
-            current_fingerprint=recruiter_settings_fingerprint(
-                self.selected_preset,
-                self.num_rounds,
-                self.active_modifiers,
-            ),
-            generated_fingerprint=self._generated_settings_fingerprint,
-        )
-
-    def on_show_view(self) -> None:
-        arcade.set_background_color(MENU_BG)
-        self._layout()
-
-    def on_resize(self, width: int, height: int) -> None:
-        self._layout()
-
-    def _layout(self) -> None:
-        layout = layout_recruiter(
-            self.window.width,
-            self.window.height,
-            num_rounds=self.num_rounds,
-            show_stale_hint=self.seed_stale,
-            modifier_ids=available_modifier_ids(),
-        )
-        self._layout_state = layout
-        self.minus_rect = layout.minus_rect
-        self.plus_rect = layout.plus_rect
-        self.preset_rects = layout.preset_rects
-        self.modifier_toggle_rects = layout.modifier_toggle_rects
-        self.modifier_action_rects = layout.modifier_action_rects
-        self.modifier_explain_rect = layout.modifier_explain_rect
-        self.seed_display_rect = layout.seed_display_rect
-        self.copy_rect = layout.copy_rect
-        self.generate_rect = layout.generate_rect
-        self.start_rect = layout.start_rect
-        self.back_rect = layout.back_rect
-
-    def _generate_seed(self) -> None:
-        from pathwise.recruiter_accounts import RecruiterRecord, can_generate_codes
-        from pathwise.recruiter_auth_views import user_safe_account_error
-        from pathwise.recruiter_seeds import RecruiterSeedConflictError, register_recruiter_seed
-        from pathwise.turso_http import TursoConfigError
-
-        record = getattr(self.window, "_recruiter_record", None)
-        if not isinstance(record, RecruiterRecord) or not can_generate_codes(record):
-            self._generate_error = "This account cannot generate seeds."
-            self._layout()
-            return
-        execute = getattr(self.window, "_recruiter_execute", None)
-        if execute is not None and not callable(execute):
-            execute = None
-        last_conflict = False
-        for _attempt in range(GENERATE_SEED_REGISTER_ATTEMPTS):
-            map_seed = self._rng.randint(0, MAP_SEED_MOD_V9 - 1)
-            encoded = encode_recruiter_seed(
-                map_seed,
-                self.selected_preset,
-                self.num_rounds,
-                modifiers=self.active_modifiers,
-            )
-            try:
-                register_recruiter_seed(encoded, record.id, execute=execute)
-            except RecruiterSeedConflictError:
-                last_conflict = True
-                continue
-            except TursoConfigError as exc:
-                if self._on_needs_setup is not None:
-                    self._on_needs_setup()
-                    return
-                self._generate_error = user_safe_account_error(exc)
-                self._layout()
-                return
-            except Exception as exc:
-                self._generate_error = user_safe_account_error(exc)
-                self._layout()
-                return
-            self._generate_error = ""
-            self.generated_seed_text = encoded
-            self._generated_settings_fingerprint = recruiter_settings_fingerprint(
-                self.selected_preset,
-                self.num_rounds,
-                self.active_modifiers,
-            )
-            self._layout()
-            return
-        if last_conflict:
-            self._generate_error = "Could not generate a unique seed. Try again."
-        self._layout()
-
-    def _share_hint(self) -> str:
-        hint = RECRUITER_SEED_SHARE_HINT
-        try:
-            from pathwise.recruiter_notify import smtp_is_configured
-
-            if smtp_is_configured():
-                return hint
-        except Exception:
-            pass
-        return f"{hint} {SMTP_OFF_HINT}"
-
-    def _session_config(self) -> SessionConfig:
-        from pathwise.recruiter_accounts import RecruiterRecord
-
-        record = getattr(self.window, "_recruiter_record", None)
-        label = record.email if isinstance(record, RecruiterRecord) else None
-        return build_recruiter_session_config(
-            self.generated_seed_text,
-            preset=self.selected_preset,
-            num_rounds=self.num_rounds,
-            candidate_label=label,
-        )
-
-    def _try_start(self) -> None:
-        if self._on_start is None:
-            return
-        if not recruiter_copy_enabled(self.generated_seed_text):
-            return
-        self._on_start(self._session_config())
-
-    def _go_back(self) -> None:
-        if self._on_back is not None:
-            self._on_back(self.generated_seed_text)
-
-    def _copy_generated_seed(self) -> None:
-        if not recruiter_copy_enabled(self.generated_seed_text):
-            return
-        self._copy_text_to_clipboard(self.generated_seed_text)
-        self._copy_feedback_until = time.monotonic() + COPY_FEEDBACK_SECONDS
-
-    def on_update(self, delta_time: float) -> None:
-        if self._copy_feedback_until and time.monotonic() >= self._copy_feedback_until:
-            self._copy_feedback_until = 0.0
-
-    def on_key_press(self, symbol: int, modifiers: int) -> bool | None:
-        if symbol == arcade.key.ESCAPE:
-            self._go_back()
-            return True
-        if symbol in (arcade.key.ENTER, arcade.key.RETURN, arcade.key.SPACE):
-            if self.generated_seed_text:
-                self._try_start()
-            else:
-                self._generate_seed()
-        return True
-
-    def _toggle_modifier_selection(self, modifier_id: str) -> None:
-        """Add/remove a modifier (respecting conflicts) and show its info panel."""
-        if modifier_id in self.selected_modifiers:
-            self.selected_modifiers.discard(modifier_id)
-        elif modifier_is_blocked(modifier_id, self.selected_modifiers):
-            pass
-        else:
-            self.selected_modifiers.add(modifier_id)
-        self._explained_modifier_id = modifier_id
-        self._layout()
-
-    def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> bool | None:
-        if button != arcade.MOUSE_BUTTON_LEFT:
-            return True
-        pos = _mouse_screen_pos(self.window, x, y)
-        for preset_id, rect in self.preset_rects.items():
-            if rect.collidepoint(pos):
-                self.selected_preset = preset_id
-                self._layout()
-        for modifier_id, rect in self.modifier_action_rects.items():
-            if rect.collidepoint(pos):
-                self._toggle_modifier_selection(modifier_id)
-                return True
-        for modifier_id, rect in self.modifier_toggle_rects.items():
-            if rect.collidepoint(pos):
-                self._toggle_modifier_selection(modifier_id)
-                return True
-        if self.minus_rect.collidepoint(pos):
-            self.num_rounds = max(MIN_ROUNDS, self.num_rounds - 1)
-            self._layout()
-        if self.plus_rect.collidepoint(pos):
-            self.num_rounds = min(MAX_ROUNDS, self.num_rounds + 1)
-            self._layout()
-        if self.generate_rect.collidepoint(pos):
-            self._generate_seed()
-        if self.copy_rect.collidepoint(pos):
-            self._copy_generated_seed()
-        if self.start_rect.collidepoint(pos):
-            self._try_start()
-        if self.back_rect.collidepoint(pos):
-            self._go_back()
-        return True
-
-    def on_draw(self) -> None:
-        self.clear()
-        layout = self._layout_state or layout_recruiter(
-            self.window.width,
-            self.window.height,
-            num_rounds=self.num_rounds,
-            show_stale_hint=self.seed_stale,
-            modifier_ids=available_modifier_ids(),
-        )
-        cx = self.window.width // 2
-        arcade.Text(
-            "Pathwise",
-            cx,
-            _arcade_y(self.window, layout.title_top),
-            MENU_TEXT,
-            48,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        arcade.Text(
-            "Recruiter session configuration",
-            cx,
-            _arcade_y(self.window, layout.subtitle_top),
-            MENU_MUTED,
-            24,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        arcade.Text(
-            "Number of rounds",
-            cx,
-            _arcade_y(self.window, layout.rounds_label_top),
-            MENU_MUTED,
-            18,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        self._draw_button(self.minus_rect, "-", 24)
-        arcade.Text(
-            str(self.num_rounds),
-            cx,
-            _arcade_y(self.window, layout.rounds_value_top),
-            MENU_TEXT,
-            24,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        self._draw_button(self.plus_rect, "+", 24)
-        if layout.rounds_hint_top is not None:
-            arcade.Text(
-                "One seed: each round uses a derived map from that seed",
-                cx,
-                _arcade_y(self.window, layout.rounds_hint_top),
-                MENU_MUTED,
-                14,
-                anchor_x="center",
-                anchor_y="center",
-            ).draw()
-        arcade.Text(
-            "Starting difficulty",
-            cx,
-            _arcade_y(self.window, layout.difficulty_label_top),
-            MENU_MUTED,
-            16,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        for preset_id, label, desc in DIFFICULTY_PRESETS:
-            rect = layout.preset_rects[preset_id]
-            self._draw_preset_option(rect, label, desc, selected=(preset_id == self.selected_preset))
-        arcade.Text(
-            "Special modifiers",
-            cx,
-            _arcade_y(self.window, layout.modifiers_label_top),
-            MENU_MUTED,
-            16,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        for entry in MODIFIER_CATALOG:
-            modifier_id = entry["id"]
-            rect = layout.modifier_toggle_rects.get(modifier_id)
-            action = layout.modifier_action_rects.get(modifier_id)
-            if rect is None or action is None:
-                continue
-            selected = modifier_id in self.selected_modifiers
-            blocked = modifier_is_blocked(modifier_id, self.selected_modifiers)
-            self._draw_button(rect, "", 18, selected=selected, disabled=blocked)
-            center_y = _screen_y(self.window, rect)
-            title_color = MENU_MUTED if blocked else (MENU_ACCENT if selected else MENU_TEXT)
-            arcade.Text(
-                entry["title"],
-                rect.centerx,
-                center_y,
-                title_color,
-                18,
-                anchor_x="center",
-                anchor_y="center",
-            ).draw()
-            self._draw_button(
-                action,
-                "-" if selected else "+",
-                22,
-                selected=selected,
-                disabled=blocked,
-            )
-        explain = layout.modifier_explain_rect
-        arcade.Text(
-            "modifier info",
-            explain.centerx,
-            _arcade_y(self.window, layout.modifier_info_label_top + 12),
-            MENU_MUTED,
-            16,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        self._draw_button(explain, "", 14)
-        if self._explained_modifier_id:
-            body = modifier_explain_body(
-                self._explained_modifier_id, self.active_modifiers
-            )
-            if body is not None:
-                color = MENU_TEXT
-            else:
-                body = "no modifier is selected"
-                color = MENU_MUTED
-        else:
-            body = "no modifier is selected"
-            color = MENU_MUTED
-        pad = 16
-        text_width = max(120, explain.width - pad * 2)
-        body = wrap_text_words(body, width_px=text_width, font_size=14)
-        arcade.Text(
-            body,
-            explain.left + pad,
-            _arcade_y(self.window, explain.top + pad),
-            color,
-            14,
-            anchor_x="left",
-            anchor_y="top",
-            multiline=True,
-            width=multiline_text_width(text_width),
-        ).draw()
-        if self.seed_stale:
-            arcade.Text(
-                STALE_SEED_MESSAGE,
-                cx,
-                _arcade_y(self.window, layout.stale_hint_top),
-                MENU_ERROR,
-                16,
-                anchor_x="center",
-                anchor_y="center",
-            ).draw()
-        arcade.Text(
-            "Generated candidate seed",
-            cx,
-            _arcade_y(self.window, layout.generated_label_top),
-            MENU_MUTED,
-            16,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        if getattr(self, "_generate_error", ""):
-            arcade.Text(
-                self._generate_error,
-                cx,
-                _arcade_y(self.window, layout.generate_error_top),
-                MENU_ERROR,
-                14,
-                anchor_x="center",
-                anchor_y="center",
-            ).draw()
-        if self.generated_seed_text:
-            self._draw_seed_field(self.seed_display_rect, self.generated_seed_text, editing=False)
-        else:
-            self._draw_seed_field(
-                self.seed_display_rect,
-                "",
-                editing=False,
-                placeholder="(generate to create)",
-            )
-        copy_disabled = not recruiter_copy_enabled(self.generated_seed_text)
-        self._draw_button(self.copy_rect, "Copy", 18, disabled=copy_disabled)
-        self._draw_button(self.generate_rect, "Generate seed", 20)
-        start_disabled = not bool(self.generated_seed_text)
-        self._draw_button(
-            self.start_rect,
-            "Start session",
-            22,
-            primary=not start_disabled,
-            disabled=start_disabled,
-        )
-        self._draw_button(self.back_rect, "Back to play area", 20)
-        if self._copy_feedback_until and time.monotonic() < self._copy_feedback_until:
-            arcade.Text(
-                COPY_FEEDBACK_MESSAGE,
-                cx,
-                _arcade_y(self.window, layout.copy_feedback_top),
-                MENU_ACCENT,
-                16,
-                anchor_x="center",
-                anchor_y="center",
-            ).draw()
-        arcade.Text(
-            "Generate encodes rounds and difficulty · Copy shares seed with candidates",
-            cx,
-            18,
-            MENU_MUTED,
-            14,
-            anchor_x="center",
-            anchor_y="center",
-        ).draw()
-        if self.generated_seed_text and not getattr(self, "_generate_error", ""):
-            arcade.Text(
-                self._share_hint(),
-                cx,
-                _arcade_y(self.window, layout.generate_error_top),
-                MENU_MUTED,
-                12,
-                anchor_x="center",
-                anchor_y="center",
-            ).draw()
-
-
-# Backward-compatible alias for tests and external callers.
-PreGameMenuView = RecruiterConfigView
 
 
 class DisclaimerView(_MenuView):

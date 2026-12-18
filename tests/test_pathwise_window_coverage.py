@@ -94,14 +94,11 @@ class TestPathwiseWindowFlow(unittest.TestCase):
         window._smoke_mode = False
         window._config = None
         window._pending_config = None
-        window._modifiers_from_recruiter = False
         window._disclaimer_accepted = False
-        window._disclaimer_return_to = "candidate"
         window._base_profile = None
         window._round_index = 1
         window._outcomes = []
         window._seed_text = ""
-        window._recruiter_generated_text = ""
         window._recruiter_record = None
         window._recruiter_session_token = None
         window._recruiter_execute = None
@@ -203,16 +200,6 @@ class TestPathwiseWindowFlow(unittest.TestCase):
         shown = window.show_view.call_args.args[0]
         self.assertIsInstance(shown, pre_game.DisclaimerView)
 
-    def test_recruiter_start_without_disclaimer_blocks_start(self):
-        window = self._window()
-        config = SessionConfig(preset="hard", num_rounds=1, seed=9, audience="recruiter")
-        with patch.object(window, "_commit_session_start") as commit:
-            window._on_recruiter_start(config)
-            commit.assert_not_called()
-        shown = window.show_view.call_args.args[0]
-        self.assertIsInstance(shown, pre_game.DisclaimerView)
-        self.assertEqual(window._disclaimer_return_to, "recruiter")
-
     @patch("main.car_diagnostics")
     @patch("main.perf_profiler")
     @patch("main.ENABLE_PERF_PROFILE", False)
@@ -288,104 +275,12 @@ class TestPathwiseWindowFlow(unittest.TestCase):
             PathwiseWindow.run(w)
             super_run.assert_called_once()
 
-    def test_candidate_to_recruiter_and_back(self):
-        from pathwise.recruiter_accounts import RecruiterRecord
-        from pathwise.recruiter_auth_views import RecruiterEnvSetupView, RecruiterLoginView
-
+    def test_candidate_home_has_no_login_door(self):
         window = self._window()
         window._show_candidate_home()
         candidate = window.show_view.call_args.args[0]
         self.assertIsInstance(candidate, pre_game.CandidateHomeView)
-        with patch("pathwise.runtime_paths.turso_ready", return_value=False):
-            candidate._on_configure("seed-from-candidate")
-        setup = window.show_view.call_args.args[0]
-        self.assertIsInstance(setup, RecruiterEnvSetupView)
-        self.assertEqual(window._seed_text, "seed-from-candidate")
-        self.assertFalse(window.recruiter_session_active())
-        with patch("pathwise.runtime_paths.turso_ready", return_value=True):
-            window._show_recruiter_login()
-        login = window.show_view.call_args.args[0]
-        self.assertIsInstance(login, RecruiterLoginView)
-        record = RecruiterRecord(
-            id="d" * 32,
-            email="ok@example.com",
-            billing_date=None,
-            active=1,
-            trial_active=0,
-            billing_exempt=1,
-            tier="basic",
-            company=None,
-            created_at="2026-01-01T00:00:00Z",
-            updated_at="2026-01-01T00:00:00Z",
-        )
-        window._on_recruiter_authenticated(record, "token-1")
-        recruiter = window.show_view.call_args.args[0]
-        self.assertIsInstance(recruiter, pre_game.RecruiterConfigView)
-        self.assertTrue(window.recruiter_session_active())
-        self.assertTrue(window.recruiter_can_generate_codes())
-        recruiter._on_back("generated-99")
-        self.assertEqual(window._seed_text, "generated-99")
-        returned = window.show_view.call_args.args[0]
-        self.assertIsInstance(returned, pre_game.CandidateHomeView)
-        self.assertEqual(returned.seed_text, "generated-99")
-        candidate2 = returned
-        candidate2._on_configure("again")
-        skipped = window.show_view.call_args.args[0]
-        self.assertIsInstance(skipped, pre_game.RecruiterConfigView)
-
-    def test_embedded_turso_keys_skip_setup_screen(self):
-        import os
-        import tempfile
-        from pathlib import Path
-
-        from pathwise.recruiter_auth_views import RecruiterEnvSetupView, RecruiterLoginView
-        from pathwise.secret_blob import obfuscate_env_bytes
-
-        env_text = (
-            "TURSO_DATABASE_URL=libsql://ci-placeholder.example.invalid\n"
-            "TURSO_AUTH_TOKEN=ci-not-a-real-token\n"
-        )
-        blob = obfuscate_env_bytes(env_text.encode("utf-8"))
-        window = self._window()
-        with tempfile.TemporaryDirectory() as tmp:
-            meipass = Path(tmp) / "mei"
-            meipass.mkdir()
-            (meipass / "embedded_env.bin").write_bytes(blob)
-            exe_dir = Path(tmp) / "exe"
-            exe_dir.mkdir()
-            with patch.dict(os.environ, {}, clear=True):
-                with patch("pathwise.runtime_paths.is_frozen", return_value=True):
-                    with patch(
-                        "pathwise.runtime_paths.default_meipass",
-                        return_value=meipass,
-                    ):
-                        with patch(
-                            "pathwise.runtime_paths.env_candidate_paths",
-                            return_value=[],
-                        ):
-                            window._show_recruiter_login()
-        shown = window.show_view.call_args.args[0]
-        self.assertIsInstance(shown, RecruiterLoginView)
-        self.assertNotIsInstance(shown, RecruiterEnvSetupView)
-
-    @patch("main.car_diagnostics")
-    @patch("main.perf_profiler")
-    @patch("main.ENABLE_PERF_PROFILE", False)
-    @patch("main.start_round")
-    @patch("main.session_num_rounds", 1)
-    @patch("main.session_base_seed", 1)
-    @patch("main.session_seed_source", "menu")
-    @patch("main.session_use_adaptive_map", False)
-    @patch("main.round_results", [])
-    @patch("pathwise.pathwise_window.resolve_candidate_play_seed", return_value=(50, "menu", False))
-    def test_recruiter_start_starts_session(self, _resolve, start_round, _profiler, _diag):
-        window = self._window()
-        window._disclaimer_accepted = True
-        config = SessionConfig(preset="hard", num_rounds=3, seed=50)
-        window._on_recruiter_start(config)
-        start_round.assert_called_once()
-        self.assertEqual(window._config.preset, "hard")
-        self.assertEqual(window._config.num_rounds, 3)
+        self.assertIsNone(candidate._on_configure)
 
     def test_recruiter_finish_session_offers_open_dashboard(self):
         import main as game
@@ -397,7 +292,6 @@ class TestPathwiseWindowFlow(unittest.TestCase):
         game.session_num_rounds = 1
         game.session_base_seed = 7
         game.session_audience = "recruiter"
-        window._notify_recruiter = MagicMock()
         shown = {}
 
         def capture(view):
@@ -410,15 +304,6 @@ class TestPathwiseWindowFlow(unittest.TestCase):
         self.assertIn("Dashboard:", view.accent)
         self.assertEqual(view.action_label, "Open dashboard")
         self.assertTrue(view.dashboard_path)
-
-    def test_setup_from_config_shows_env_view(self):
-        from pathwise.recruiter_auth_views import RecruiterEnvSetupView
-
-        window = self._window()
-        window._recruiter_generated_text = "123"
-        window._show_recruiter_setup_from_config()
-        view = window.show_view.call_args.args[0]
-        self.assertIsInstance(view, RecruiterEnvSetupView)
 
 
 if __name__ == "__main__":

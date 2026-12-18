@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from analytics.dashboard import build_dashboard_html, main
+from analytics.dashboard import build_dashboard_html, main, render_dashboard_html
 
 
 def _minimal_session(outcome="success"):
@@ -108,6 +108,37 @@ class TestBuildDashboardHtml(unittest.TestCase):
         self._write({"session": _minimal_session()})
         out = build_dashboard_html(self.session_path)
         self.assertTrue(str(out).endswith("_dashboard.html"))
+
+
+class TestRenderDashboardHtml(unittest.TestCase):
+    def test_dict_payload_returns_html_without_a_path(self):
+        payload = {"session": _minimal_session(), "outcome": "success"}
+        html = render_dashboard_html(payload)
+        self.assertIsInstance(html, str)
+        self.assertIn("<html", html.lower())
+        self.assertIn("Pathwise", html)
+        self.assertIn("decision_tempo_live_counts", html)
+        self.assertIn('"authorized_for_employment_decisions": false', html)
+        self.assertIn('"construct_validity": false', html)
+        self.assertIn('"criterion_validity": false', html)
+        self.assertIn('"predicts_job_performance": false', html)
+        self.assertNotIn('"authorized_for_employment_decisions": true', html)
+        self.assertIn("Scores describe in-game Pathwise session behavior.", html)
+        self.assertNotIn(
+            "This tool is not authorized for employment decisions until a "
+            "fairness review on real applicants exists.",
+            html,
+        )
+
+    def test_path_builder_matches_in_memory_html(self):
+        payload = {"session": _minimal_session(), "outcome": "success"}
+        html = render_dashboard_html(payload)
+        with tempfile.TemporaryDirectory() as tmp:
+            session_path = Path(tmp) / "logs.json"
+            session_path.write_text(json.dumps(payload), encoding="utf-8")
+            out = build_dashboard_html(session_path, output_path=Path(tmp) / "out.html")
+            self.assertTrue(Path(out).is_file())
+            self.assertEqual(Path(out).read_text(encoding="utf-8"), html)
 
 
 class TestDashboardMain(unittest.TestCase):

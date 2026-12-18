@@ -93,6 +93,28 @@ def build_dashboard_html(
 ):
     with open(session_path, encoding="utf-8") as f:
         payload = json.load(f)
+    html = render_dashboard_html(
+        payload,
+        default_playback_rate=default_playback_rate,
+        spectate_anomalies=spectate_anomalies,
+        spectate_metrics=spectate_metrics,
+    )
+    if output_path is None:
+        base = os.path.splitext(os.path.basename(session_path))[0]
+        output_path = os.path.join(os.path.dirname(session_path) or ".", f"{base}_dashboard.html")
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write(html)
+    return output_path
+
+
+def render_dashboard_html(
+    payload,
+    *,
+    default_playback_rate: float = 1.0,
+    spectate_anomalies: list | None = None,
+    spectate_metrics: dict | None = None,
+) -> str:
+    """Return dashboard HTML for an in-memory session payload."""
 
     def _is_risk_mark(m):
         return m.get("action") in ("risk_event", "car_honk") or bool(m.get("risk"))
@@ -159,10 +181,6 @@ def build_dashboard_html(
         scored = round_view.get("archetypes")
         if isinstance(scored, dict):
             round_view["archetypes"] = _scoring_for_dashboard(scored)
-
-    if output_path is None:
-        base = os.path.splitext(os.path.basename(session_path))[0]
-        output_path = os.path.join(os.path.dirname(session_path) or ".", f"{base}_dashboard.html")
 
     default_playback_rate, default_replay_zoom = replay_defaults_for_session(
         session, default_playback_rate=default_playback_rate
@@ -1729,9 +1747,7 @@ def build_dashboard_html(
 </body>
 </html>
 """
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html)
-    return output_path
+    return html
 
 
 def main():

@@ -27,18 +27,6 @@ def windows_ci_lacks_gl2() -> bool:
 
 def pytest_configure(config):
     os.environ.setdefault("PATHWISE_SKIP_MAP_BAKE", "1")
-    try:
-        from argon2 import PasswordHasher
-
-        from pathwise import recruiter_accounts
-
-        recruiter_accounts._PASSWORD_HASHER = PasswordHasher(
-            time_cost=1,
-            memory_cost=8,
-            parallelism=1,
-        )
-    except Exception:
-        pass
 
 
 def _reset_game_globals() -> None:

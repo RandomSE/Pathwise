@@ -1,0 +1,62 @@
+name: pages
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Assemble static site
+        run: |
+          mkdir -p site
+          cp pages/index.html pages/app.js pages/boot.py requirements-pages.txt site/
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          root = Path(".")
+          out = Path("site/pathwise-src.zip")
+          include_roots = ["main.py", "pathwise", "map_generation", "analytics"]
+          skip_parts = {"__pycache__", "_generated", ".kodaelus"}
+          skip_names = {".env", "pathwise.env"}
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+              for rel in include_roots:
+                  path = root / rel
+                  files = [path] if path.is_file() else path.rglob("*")
+                  for file in files:
+                      if not file.is_file():
+                          continue
+                      if any(part in skip_parts for part in file.parts):
+                          continue
+                      if file.name in skip_names or file.suffix == ".pyc":
+                          continue
+                      archive.write(file, file.relative_to(root).as_posix())
+          PY
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

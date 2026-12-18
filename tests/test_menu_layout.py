@@ -4,9 +4,6 @@ import unittest
 
 from pathwise.menu_layout import (
     layout_candidate,
-    layout_recruiter,
-    layout_recruiter_auth,
-    layout_recruiter_register,
     layout_vertical_spans,
     layouts_do_not_overlap,
 )
@@ -17,22 +14,6 @@ class TestMenuLayout(unittest.TestCase):
         candidate = layout_candidate(width, height)
         self.assertTrue(
             layouts_do_not_overlap(layout_vertical_spans(candidate), window_height=height)
-        )
-        recruiter = layout_recruiter(width, height, num_rounds=1, show_stale_hint=False)
-        self.assertTrue(
-            layouts_do_not_overlap(layout_vertical_spans(recruiter), window_height=height)
-        )
-        recruiter_stale = layout_recruiter(width, height, num_rounds=3, show_stale_hint=True)
-        self.assertTrue(
-            layouts_do_not_overlap(layout_vertical_spans(recruiter_stale), window_height=height)
-        )
-        login = layout_recruiter_auth(width, height)
-        self.assertTrue(
-            layouts_do_not_overlap(layout_vertical_spans(login), window_height=height)
-        )
-        register = layout_recruiter_register(width, height)
-        self.assertTrue(
-            layouts_do_not_overlap(layout_vertical_spans(register), window_height=height)
         )
 
     def test_windowed_resolution(self):
@@ -61,10 +42,22 @@ class TestMenuLayout(unittest.TestCase):
                 layouts_do_not_overlap(layout_vertical_spans(hidden), window_height=height)
             )
 
-    def test_copy_aligns_with_seed_row(self):
-        layout = layout_recruiter(800, 600, num_rounds=1, show_stale_hint=False)
-        self.assertEqual(layout.copy_rect.top, layout.seed_display_rect.top)
-        self.assertEqual(layout.copy_rect.bottom, layout.seed_display_rect.bottom)
+    def test_medium_and_short_windows_still_place_play(self):
+        for width, height in ((1280, 800), (640, 480)):
+            layout = layout_candidate(width, height, show_name=True)
+            self.assertGreater(layout.play_rect.height, 0)
+            self.assertGreater(layout.play_rect.top, 0)
+
+    def test_overlap_helper_rejects_collisions_and_footer_overflow(self):
+        self.assertFalse(layouts_do_not_overlap([(0, 20), (10, 30)], window_height=600))
+        self.assertFalse(layouts_do_not_overlap([(0, 590)], window_height=600))
+
+    def test_short_stack_shrinks_and_pins_to_the_top(self):
+        from pathwise.menu_layout import _centered_start, _fit_stack_heights
+
+        fitted = _fit_stack_heights([100, 80], max_height=40, gap=4)
+        self.assertLessEqual(sum(fitted) + 4, 40)
+        self.assertEqual(_centered_start(100, 80, top_margin=30), 30)
 
 
 if __name__ == "__main__":
