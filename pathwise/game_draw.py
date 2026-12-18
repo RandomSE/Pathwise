@@ -210,6 +210,18 @@ def _draw_hud_sim_space(sim_height: int, hud_lines: list[str]) -> None:
 _screen_projection_key: tuple[int, int] | None = None
 
 
+def _restore_draw_window(window) -> None:
+    """Headless GL can clear the active window while the viewport changes."""
+    if getattr(window, "closed", False):
+        return
+    try:
+        if arcade.get_window() is window:
+            return
+    except RuntimeError:
+        pass
+    arcade.set_window(window)
+
+
 def _ensure_screen_projection(layout: DisplayLayout) -> None:
     global _screen_projection_key
     window = arcade.get_window()
@@ -224,6 +236,7 @@ def _ensure_screen_projection(layout: DisplayLayout) -> None:
         _screen_projection_key = key
     else:
         window.viewport = (0, 0, ww, wh)
+    _restore_draw_window(window)
 
 
 def _draw_hud_screen_space(layout: DisplayLayout, hud_lines: list[str]) -> None:
