@@ -8,6 +8,12 @@ from dataclasses import dataclass
 import arcade
 
 from .arcade_loop import pump_frame
+from .candidate_fullscreen import (
+    browser_document,
+    fullscreen_button_label,
+    fullscreen_is_active,
+    toggle_candidate_fullscreen,
+)
 from .geom import Rect
 from map_generation.difficulty import DifficultyProfile
 from .menu_layout import CandidateLayout, layout_candidate
@@ -495,6 +501,7 @@ class CandidateHomeView(_MenuView):
         self.paste_rect = Rect(0, 0, 0, 0)
         self.play_rect = Rect(0, 0, 0, 0)
         self.configure_rect = Rect(0, 0, 0, 0)
+        self.fullscreen_rect = Rect(0, 0, 0, 0)
 
     @property
     def seed_state(self) -> SeedInputState:
@@ -526,6 +533,7 @@ class CandidateHomeView(_MenuView):
         self.paste_rect = layout.paste_rect
         self.play_rect = layout.play_rect
         self.configure_rect = layout.configure_rect
+        self.fullscreen_rect = layout.configure_rect
 
     def _try_play(self) -> None:
         if candidate_play_disabled(
@@ -554,6 +562,9 @@ class CandidateHomeView(_MenuView):
         self._layout()
 
     def on_key_press(self, symbol: int, modifiers: int) -> bool | None:
+        if symbol == arcade.key.F11:
+            toggle_candidate_fullscreen(self.window)
+            return True
         if symbol == arcade.key.ESCAPE:
             if self.seed_editing or self.name_editing:
                 self.seed_editing = False
@@ -621,10 +632,15 @@ class CandidateHomeView(_MenuView):
             self.seed_editing = False
             self.name_editing = False
             self._paste_seed_from_clipboard()
-        if self.play_rect.collidepoint(_mouse_screen_pos(self.window, x, y)):
+        pos = _mouse_screen_pos(self.window, x, y)
+        if self.play_rect.collidepoint(pos):
             self.seed_editing = False
             self.name_editing = False
             self._try_play()
+        elif self.fullscreen_rect.collidepoint(pos):
+            self.seed_editing = False
+            self.name_editing = False
+            toggle_candidate_fullscreen(self.window)
         return True
 
     def on_draw(self) -> None:
@@ -710,6 +726,13 @@ class CandidateHomeView(_MenuView):
             22,
             primary=not play_disabled,
             disabled=play_disabled,
+        )
+        self._draw_button(
+            self.fullscreen_rect,
+            fullscreen_button_label(
+                fullscreen_is_active(self.window, document=browser_document())
+            ),
+            18,
         )
         arcade.Text(
             CANDIDATE_HOME_FOOTER,

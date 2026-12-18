@@ -175,6 +175,10 @@ def start_window() -> None:
 
         pyglet.options.backend = "webgl"
         pyglet.options.pyodide.canvas_id = _CANVAS_ID
+        # Patch the draw loop and sprite index upload before the first frame.
+        from pathwise.browser_draw import prepare_browser_draw
+
+        prepare_browser_draw()
     from pathwise.pathwise_window import PathwiseWindow
 
     window = PathwiseWindow(fullscreen=False)
