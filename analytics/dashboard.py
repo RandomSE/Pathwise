@@ -719,8 +719,9 @@ def render_dashboard_html(
       const sel = document.getElementById("playback-rate");
       if (sel) sel.value = String(playbackRate);
       if (isPlaying) {{
-        if (playTimeoutId !== null) clearTimeout(playTimeoutId);
-        scheduleNextFrame();
+        playAnchorWall = performance.now();
+        playAnchorSim = playheadT;
+        startPlaybackLoop();
       }}
     }}
 
@@ -788,7 +789,7 @@ def render_dashboard_html(
 
     function candidateFocusPoint() {{
       const frames = DATA.frames || [];
-      const frame = frames[currentFrameIndex] || frames[0];
+      const frame = frames.length ? frameAtTime(playheadT) : null;
       if (frame && frame.player) {{
         return {{ x: frame.player.x, y: frame.player.y }};
       }}
@@ -1064,6 +1065,70 @@ def render_dashboard_html(
       </g>`;
     }}
 
+    function replayLightsMarkup(L, frame) {{
+      function signalBulbCenters(housing, direction, approach) {{
+        const hx = housing[0], hy = housing[1], hw = housing[2], hh = housing[3];
+        if (direction === "vertical") {{
+          const bx = approach === "east" ? hx + hw - 11 : hx + 11;
+          return [
+            [bx, hy + 10], [bx, hy + 28], [bx, hy + 46],
+          ];
+        }}
+        const by = approach === "south" ? hy + hh - 11 : hy + 11;
+        return [
+          [hx + 10, by], [hx + 28, by], [hx + 46, by],
+        ];
+      }}
+      function signalTurnBulb(housing, direction, approach) {{
+        const hx = housing[0], hy = housing[1], hw = housing[2], hh = housing[3];
+        if (direction === "vertical") {{
+          const bx = approach === "east" ? hx + hw - 11 : hx + 11;
+          return [bx + 18, hy + 28];
+        }}
+        const by = approach === "south" ? hy + hh - 11 : hy + 11;
+        return [hx + 28, by - 18];
+      }}
+      let svg = "";
+      const signals = L.crosswalks || [];
+      const lights = frame.lights || [];
+      signals.forEach((cw, i) => {{
+        svg += `<rect x="${{cw.x}}" y="${{cw.y}}" width="${{cw.w}}" height="${{cw.h}}" fill="url(#crosswalkStripe)" stroke="#bdbdbd"/>`;
+        const housing = cw.housing;
+        if (!housing) return;
+        const approach = cw.approach || "west";
+        const phase = lightPhase(lights[i]);
+        const colors = bulbColors(phase.state);
+        svg += `<rect x="${{housing[0]}}" y="${{housing[1]}}" width="${{housing[2]}}" height="${{housing[3]}}" fill="#191919" stroke="#464646" stroke-width="2" rx="5"/>`;
+        signalBulbCenters(housing, cw.direction, approach).forEach(([bx, by], idx) => {{
+          svg += `<circle cx="${{bx}}" cy="${{by}}" r="6" fill="${{colors[idx]}}"/>`;
+        }});
+        if (phase.turnState === "green" && phase.state === "red") {{
+          const [tx, ty] = signalTurnBulb(housing, cw.direction, approach);
+          svg += `<circle cx="${{tx}}" cy="${{ty}}" r="7" fill="#2de685"/>`;
+        }}
+      }});
+      return svg;
+    }}
+
+    function replayActorsMarkup(frame) {{
+      let svg = "";
+      for (const car of frame.cars || []) {{
+        svg += carSvg(car, frame.t);
+        if (car.honk) {{
+          const hx = car.cx != null ? car.cx : car.x + car.w / 2;
+          const hy = car.cy != null ? car.cy - car.h / 2 - 4 : car.y - 4;
+          svg += honkSvg(hx, hy);
+        }}
+      }}
+      const p = frame.player;
+      const pSize = p.s || 28;
+      svg += playerSvg(p);
+      if (frame.decision) {{
+        svg += `<circle cx="${{p.x}}" cy="${{p.y - pSize * 0.55}}" r="8" fill="#f5a524" stroke="#fff" stroke-width="2"/>`;
+      }}
+      return svg;
+    }}
+
     function drawFrame(frame) {{
       const el = document.getElementById("map-replay");
       const L = DATA.map_layout;
@@ -1073,7 +1138,19 @@ def render_dashboard_html(
         return;
       }}
       if (!replayBaseBounds) initReplayBounds();
-      let svg = `<svg viewBox="${{replayViewBox()}}" class="replay-svg" xmlns="http://www.w3.org/2000/svg">`;
+      const layoutKey = String(activeRoundIndex);
+      const existing = el.querySelector("svg.replay-svg");
+      if (existing && existing.getAttribute("data-layout-key") === layoutKey) {{
+        const lightsGroup = existing.querySelector("#replay-lights");
+        const actorsGroup = existing.querySelector("#replay-actors");
+        if (lightsGroup && actorsGroup) {{
+          lightsGroup.innerHTML = replayLightsMarkup(L, frame);
+          actorsGroup.innerHTML = replayActorsMarkup(frame);
+          applyReplayViewBox();
+          return;
+        }}
+      }}
+      let svg = `<svg viewBox="${{replayViewBox()}}" class="replay-svg" data-layout-key="${{layoutKey}}" xmlns="http://www.w3.org/2000/svg">`;
       const b = L.bounds;
       svg += `<defs><pattern id="crosswalkStripe" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="12" fill="#f0f0f0"/><rect x="6" width="6" height="12" fill="#d8d8d8"/></pattern></defs>`;
       svg += `<rect x="${{b.x}}" y="${{b.y}}" width="${{b.w}}" height="${{b.h}}" fill="#c8dcc4"/>`;
@@ -1131,46 +1208,7 @@ def render_dashboard_html(
           }}
         }}
       }}
-      function signalBulbCenters(housing, direction, approach) {{
-        const hx = housing[0], hy = housing[1], hw = housing[2], hh = housing[3];
-        if (direction === "vertical") {{
-          const bx = approach === "east" ? hx + hw - 11 : hx + 11;
-          return [
-            [bx, hy + 10], [bx, hy + 28], [bx, hy + 46],
-          ];
-        }}
-        const by = approach === "south" ? hy + hh - 11 : hy + 11;
-        return [
-          [hx + 10, by], [hx + 28, by], [hx + 46, by],
-        ];
-      }}
-      function signalTurnBulb(housing, direction, approach) {{
-        const hx = housing[0], hy = housing[1], hw = housing[2], hh = housing[3];
-        if (direction === "vertical") {{
-          const bx = approach === "east" ? hx + hw - 11 : hx + 11;
-          return [bx + 18, hy + 28];
-        }}
-        const by = approach === "south" ? hy + hh - 11 : hy + 11;
-        return [hx + 28, by - 18];
-      }}
-      const signals = L.crosswalks || [];
-      const lights = frame.lights || [];
-      signals.forEach((cw, i) => {{
-        svg += `<rect x="${{cw.x}}" y="${{cw.y}}" width="${{cw.w}}" height="${{cw.h}}" fill="url(#crosswalkStripe)" stroke="#bdbdbd"/>`;
-        const housing = cw.housing;
-        if (!housing) return;
-        const approach = cw.approach || "west";
-        const phase = lightPhase(lights[i]);
-        const colors = bulbColors(phase.state);
-        svg += `<rect x="${{housing[0]}}" y="${{housing[1]}}" width="${{housing[2]}}" height="${{housing[3]}}" fill="#191919" stroke="#464646" stroke-width="2" rx="5"/>`;
-        signalBulbCenters(housing, cw.direction, approach).forEach(([bx, by], idx) => {{
-          svg += `<circle cx="${{bx}}" cy="${{by}}" r="6" fill="${{colors[idx]}}"/>`;
-        }});
-        if (phase.turnState === "green" && phase.state === "red") {{
-          const [tx, ty] = signalTurnBulb(housing, cw.direction, approach);
-          svg += `<circle cx="${{tx}}" cy="${{ty}}" r="7" fill="#2de685"/>`;
-        }}
-      }});
+      svg += `<g id="replay-lights">${{replayLightsMarkup(L, frame)}}</g>`;
       const goal = L.goal;
       const start = L.start;
       const gen = L.generation || {{}};
@@ -1190,20 +1228,7 @@ def render_dashboard_html(
       }}
       svg += `<rect x="${{goal.x - 8}}" y="${{goal.y - 8}}" width="${{goal.w + 16}}" height="${{goal.h + 16}}" fill="#ffdc50" opacity="0.5" rx="10"/>`;
       svg += `<rect x="${{goal.x}}" y="${{goal.y}}" width="${{goal.w}}" height="${{goal.h}}" fill="#2258d8" stroke="#fff" stroke-width="2" rx="6"/>`;
-      for (const car of frame.cars || []) {{
-        svg += carSvg(car, frame.t);
-        if (car.honk) {{
-          const hx = car.cx != null ? car.cx : car.x + car.w / 2;
-          const hy = car.cy != null ? car.cy - car.h / 2 - 4 : car.y - 4;
-          svg += honkSvg(hx, hy);
-        }}
-      }}
-      const p = frame.player;
-      const pSize = p.s || 28;
-      svg += playerSvg(p);
-      if (frame.decision) {{
-        svg += `<circle cx="${{p.x}}" cy="${{p.y - pSize * 0.55}}" r="8" fill="#f5a524" stroke="#fff" stroke-width="2"/>`;
-      }}
+      svg += `<g id="replay-actors">${{replayActorsMarkup(frame)}}</g>`;
       svg += `</svg>`;
       el.innerHTML = svg;
       applyReplayViewBox();
@@ -1243,8 +1268,8 @@ def render_dashboard_html(
       const lp = left.player || {{}};
       const rp = right.player || {{}};
       const player = {{
-        x: Math.round(lerpNum(lp.x || 0, rp.x || 0, alpha)),
-        y: Math.round(lerpNum(lp.y || 0, rp.y || 0, alpha)),
+        x: lerpNum(lp.x || 0, rp.x || 0, alpha),
+        y: lerpNum(lp.y || 0, rp.y || 0, alpha),
         s: lp.s || rp.s || 28,
       }};
       const leftCars = {{}};
@@ -1259,7 +1284,7 @@ def render_dashboard_html(
         if (lc && rc) {{
           const merged = {{ ...lc }};
           ["x", "y", "cx", "cy"].forEach(k => {{
-            if (lc[k] != null && rc[k] != null) merged[k] = Math.round(lerpNum(lc[k], rc[k], alpha));
+            if (lc[k] != null && rc[k] != null) merged[k] = lerpNum(lc[k], rc[k], alpha);
           }});
           if (lc.ang != null && rc.ang != null) merged.ang = Math.round(lerpAngleDeg(lc.ang, rc.ang, alpha) * 10) / 10;
           if (lc.sp != null && rc.sp != null) merged.sp = Math.round(lerpNum(lc.sp, rc.sp, alpha) * 100) / 100;

@@ -42,7 +42,7 @@ def interpolate_car(left: dict, right: dict, alpha: float) -> dict:
     out = dict(left)
     for key in ("x", "y", "cx", "cy"):
         if key in left and key in right:
-            out[key] = round(_lerp(float(left[key]), float(right[key]), alpha))
+            out[key] = _lerp(float(left[key]), float(right[key]), alpha)
     if "ang" in left and "ang" in right:
         out["ang"] = round(_lerp_angle(float(left["ang"]), float(right["ang"]), alpha), 1)
     if "sp" in left and "sp" in right:
@@ -60,8 +60,8 @@ def lerp_replay_frame(left: dict, right: dict, alpha: float, t: float | None = N
     lp = left.get("player") or {}
     rp = right.get("player") or {}
     player = {
-        "x": round(_lerp(lp.get("x", 0), rp.get("x", 0), alpha)),
-        "y": round(_lerp(lp.get("y", 0), rp.get("y", 0), alpha)),
+        "x": _lerp(lp.get("x", 0), rp.get("x", 0), alpha),
+        "y": _lerp(lp.get("y", 0), rp.get("y", 0), alpha),
         "s": lp.get("s", rp.get("s", 28)),
     }
     left_cars = {c["id"]: c for c in left.get("cars", [])}
